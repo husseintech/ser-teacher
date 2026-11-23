@@ -1,7 +1,7 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { Award, Printer } from "lucide-react";
 import { saveSchoolLogoAction } from "@/app/actions";
-import { AwardCertificateUploadForm } from "@/components/app/certificate-upload-form";
+import { CertificateUploadForm } from "@/components/app/certificate-upload-form";
 import { getDb } from "@/db";
 import { awardCertificates, teacherProfiles } from "@/db/schema";
 import { requireTeacher } from "@/lib/auth";
@@ -39,7 +39,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
             <span style={{ color: "var(--muted)" }}>الأعمدة المتوقعة: اسم الطالب، الصف، اسم مربي الصف، اسم مدير المدرسة</span>
           </div>
         </div>
-        <AwardCertificateUploadForm teacherId={profile.id} />
+        <CertificateUploadForm teacherId={profile.id} />
       </section>
 
       <section className="card" style={{ marginBottom: 18 }}>

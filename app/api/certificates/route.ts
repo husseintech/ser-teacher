@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { Readable } from "stream";
 import { getDb } from "@/db";
 import { awardCertificates, teacherProfiles } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -61,8 +62,9 @@ export async function POST(request: Request) {
   if (!profile) return NextResponse.json({ ok: false, message: "لا يوجد معلم." }, { status: 404 });
 
   const bytes = Buffer.from(await file.arrayBuffer());
+  const stream = Readable.from([bytes]);
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.read(bytes);
+  await workbook.xlsx.read(stream);
 
   const created: Array<{
     id: string;
@@ -74,6 +76,17 @@ export async function POST(request: Request) {
 
   let processedSheets = 0;
   const seenCertificates = new Set<string>();
+  const candidates: Array<{
+    userId: string;
+    teacherProfileId: string;
+    studentName: string;
+    className: string;
+    teacherName: string;
+    managerName: string;
+    academicYear: string;
+    reason: string;
+  }> = [];
+
   for (const worksheet of workbook.worksheets) {
     const headerRow = worksheet.getRow(1);
     const headerMap = new Map<CertificateKind, number>();
@@ -101,21 +114,25 @@ export async function POST(request: Request) {
       if (seenCertificates.has(certificateKey)) return;
       seenCertificates.add(certificateKey);
 
-      const [inserted] = await db
-        .insert(awardCertificates)
-        .values({
-          userId: user.id,
-          teacherProfileId: profile.id,
-          studentName,
-          className,
-          teacherName,
-          managerName,
-          academicYear,
-          reason,
-        })
-        .returning({ id: awardCertificates.id, studentName: awardCertificates.studentName, className: awardCertificates.className, teacherName: awardCertificates.teacherName, managerName: awardCertificates.managerName });
-      created.push(inserted);
+      candidates.push({ userId: user.id, teacherProfileId: profile.id, studentName, className, teacherName, managerName, academicYear, reason });
     });
+  }
+
+  for (const candidate of candidates) {
+    const [inserted] = await db
+      .insert(awardCertificates)
+      .values({
+        userId: candidate.userId,
+        teacherProfileId: candidate.teacherProfileId,
+        studentName: candidate.studentName,
+        className: candidate.className,
+        teacherName: candidate.teacherName,
+        managerName: candidate.managerName,
+        academicYear: candidate.academicYear,
+        reason: candidate.reason,
+      })
+      .returning({ id: awardCertificates.id, studentName: awardCertificates.studentName, className: awardCertificates.className, teacherName: awardCertificates.teacherName, managerName: awardCertificates.managerName });
+    created.push(inserted);
   }
 
   if (!processedSheets) {
