@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenCheck, CalendarCheck2, Home, LogOut, Menu, Settings2 } from "lucide-react";
+import { Award, BookOpenCheck, CalendarCheck2, Home, LogOut, Menu, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -12,6 +12,7 @@ const navigation = [
   { href: "/setup", label: "بياناتي وصفوفي", icon: Settings2 },
   { href: "/gradebooks", label: "دفتر العلامات", icon: BookOpenCheck },
   { href: "/attendance", label: "الحضور والغياب", icon: CalendarCheck2 },
+  { href: "/certificates", label: "شهادات التقدير", icon: Award },
 ];
 
 export function AppNavigation({ fullName, email }: { fullName: string; email: string }) {

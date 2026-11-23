@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { GradebookExportButton, PrintToolbar } from "@/components/print/print-toolbar";
+import { AwardCertificate } from "@/components/print/award-certificate";
 import {
   AttendanceMonthPage,
   AttendanceSummaryPages,
@@ -9,7 +10,7 @@ import {
   StudentStatusPage,
 } from "@/components/print/official-pages";
 import { getDb } from "@/db";
-import { classes, gradebooks, students, subjects, teacherProfiles, teachingAssignments } from "@/db/schema";
+import { awardCertificates, classes, gradebooks, students, subjects, teacherProfiles, teachingAssignments } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { requireTeacher } from "@/lib/auth";
 import { ACADEMIC_MONTHS } from "@/lib/constants";
@@ -164,6 +165,19 @@ export default async function PrintPage({
       const month = Number(section.replace("month-", ""));
       if (!ACADEMIC_MONTHS.some((item) => item.number === month)) notFound();
       content = <AttendanceMonthPage profile={safeProfile} className={schoolClass.name} students={studentRows} rowsCount={rowsCount} month={month} augustFullyShaded={augustFullyShaded} />;
+    } else {
+      notFound();
+    }
+  } else if (type === "certificate") {
+    const certificateRows = await db
+      .select()
+      .from(awardCertificates)
+      .where(and(eq(awardCertificates.id, id), eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, safeProfile.id)))
+      .limit(1);
+    const awardCertificate = certificateRows[0];
+    if (!awardCertificate) notFound();
+    if (section === "view") {
+      content = <AwardCertificate certificate={awardCertificate} profile={safeProfile} />;
     } else {
       notFound();
     }

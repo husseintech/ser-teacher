@@ -498,3 +498,25 @@ export async function updateStudentStatusAction(formData: FormData) {
   await writeAuditLog(user, "student_status_updated", "تحديث حالة طالب", { studentId, status });
   revalidatePath("/setup");
 }
+
+export async function saveSchoolLogoAction(formData: FormData) {
+  const user = await requireTeacher();
+  const teacherId = z.string().uuid().parse(formData.get("teacherId"));
+  const file = formData.get("logo");
+  if (!(file instanceof File)) throw new Error("يجب رفع ملف صورة لشعار المدرسة.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const base64 = Buffer.from(bytes).toString("base64");
+  const dataUrl = `data:${file.type || "image/png"};base64,${base64}`;
+  const db = getDb();
+  const [owned] = await db
+    .select({ id: teacherProfiles.id })
+    .from(teacherProfiles)
+    .where(and(eq(teacherProfiles.id, teacherId), eq(teacherProfiles.userId, user.id)))
+    .limit(1);
+  if (!owned) throw new Error("المدرسة غير مسجلة ضمن هذا الحساب.");
+  await db
+    .update(teacherProfiles)
+    .set({ schoolLogo: dataUrl, updatedAt: new Date() })
+    .where(eq(teacherProfiles.id, teacherId));
+  await writeAuditLog(user, "school_logo_saved", "تم حفظ شعار المدرسة", { teacherId, fileName: file.name });
+}

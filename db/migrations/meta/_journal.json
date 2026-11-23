@@ -57,6 +57,13 @@
       "when": 1790961000000,
       "tag": "0007_multiple_teachers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790962000000,
+      "tag": "0008_shining_certificates",
+      "breakpoints": true
     }
   ]
 }

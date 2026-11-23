@@ -95,6 +95,7 @@ export const teacherProfiles = pgTable("teacher_profiles", {
   name: text("name").notNull(),
   schoolName: text("school_name").notNull().default(""),
   schoolNationalId: text("school_national_id").notNull().default(""),
+  schoolLogo: text("school_logo"),
   directorate: text("directorate").notNull().default("يطا"),
   academicYear: text("academic_year").notNull().default("2026/2027"),
   ...timestamps,
@@ -302,3 +303,31 @@ export const attendanceRecords = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type TeacherProfile = typeof teacherProfiles.$inferSelect;
+
+export const awardCertificates = pgTable(
+  "award_certificates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    teacherProfileId: uuid("teacher_profile_id")
+      .notNull()
+      .references(() => teacherProfiles.id, { onDelete: "cascade" }),
+    studentId: uuid("student_id").references(() => students.id, { onDelete: "set null" }),
+    studentName: text("student_name").notNull(),
+    className: text("class_name").notNull(),
+    teacherName: text("teacher_name").notNull(),
+    managerName: text("manager_name").notNull(),
+    academicYear: text("academic_year").notNull().default("2026/2027"),
+    reason: text("reason").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("award_certificates_user_id_idx").on(table.userId),
+    index("award_certificates_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export type AwardCertificate = typeof awardCertificates.$inferSelect;
