@@ -64,6 +64,13 @@
       "when": 1790962000000,
       "tag": "0008_shining_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790963000000,
+      "tag": "0009_certificates_v2",
+      "breakpoints": true
     }
   ]
 }

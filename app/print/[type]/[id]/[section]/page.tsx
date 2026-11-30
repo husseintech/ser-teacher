@@ -1,7 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { GradebookExportButton, PrintToolbar } from "@/components/print/print-toolbar";
-import { AwardCertificate } from "@/components/print/award-certificate";
 import {
   AttendanceMonthPage,
   AttendanceSummaryPages,
@@ -10,7 +9,7 @@ import {
   StudentStatusPage,
 } from "@/components/print/official-pages";
 import { getDb } from "@/db";
-import { awardCertificates, classes, gradebooks, students, subjects, teacherProfiles, teachingAssignments } from "@/db/schema";
+import { classes, gradebooks, students, subjects, teacherProfiles, teachingAssignments } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { requireTeacher } from "@/lib/auth";
 import { ACADEMIC_MONTHS } from "@/lib/constants";
@@ -169,18 +168,8 @@ export default async function PrintPage({
       notFound();
     }
   } else if (type === "certificate") {
-    const certificateRows = await db
-      .select()
-      .from(awardCertificates)
-      .where(and(eq(awardCertificates.id, id), eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, safeProfile.id)))
-      .limit(1);
-    const awardCertificate = certificateRows[0];
-    if (!awardCertificate) notFound();
-    if (section === "view") {
-      content = <AwardCertificate certificate={awardCertificate} profile={safeProfile} />;
-    } else {
-      notFound();
-    }
+    // المسار القديم لشهادة واحدة: يُحوَّل إلى صفحة طباعة الشهادات الجديدة.
+    redirect(`/print/certificates?teacherId=${safeProfile.id}&ids=${encodeURIComponent(id)}`);
   } else {
     notFound();
   }

@@ -96,6 +96,8 @@ export const teacherProfiles = pgTable("teacher_profiles", {
   schoolName: text("school_name").notNull().default(""),
   schoolNationalId: text("school_national_id").notNull().default(""),
   schoolLogo: text("school_logo"),
+  stateLogo: text("state_logo"),
+  certificateSettings: jsonb("certificate_settings").$type<Record<string, unknown>>().notNull().default({}),
   directorate: text("directorate").notNull().default("يطا"),
   academicYear: text("academic_year").notNull().default("2026/2027"),
   ...timestamps,
@@ -321,11 +323,14 @@ export const awardCertificates = pgTable(
     managerName: text("manager_name").notNull(),
     academicYear: text("academic_year").notNull().default("2026/2027"),
     reason: text("reason").notNull().default(""),
+    awardType: text("award_type").notNull().default("excellence"),
+    gender: text("gender").notNull().default("male"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("award_certificates_user_id_idx").on(table.userId),
+    index("award_certificates_teacher_class_idx").on(table.teacherProfileId, table.className),
     index("award_certificates_created_at_idx").on(table.createdAt),
   ],
 );

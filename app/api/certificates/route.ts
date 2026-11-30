@@ -1,39 +1,44 @@
 import ExcelJS from "exceljs";
-import { asc, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { Readable } from "stream";
 import { getDb } from "@/db";
-import { awardCertificates, teacherProfiles } from "@/db/schema";
+import { awardCertificates } from "@/db/schema";
+import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
+import { getTeacherProfile, profileSettings } from "@/lib/certificate-data";
+import { parseAwardType, parseGender } from "@/lib/certificates";
 
 export const dynamic = "force-dynamic";
 
-type CertificateKind = "student" | "class" | "teacher" | "manager";
+type Column = "student" | "class" | "teacher" | "manager" | "type" | "gender";
 
-function normalizeHeader(value: unknown) {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-}
-
-function resolveHeaderKind(header: string): CertificateKind | null {
-  const value = header.trim();
+function resolveHeader(raw: unknown): Column | null {
+  const value = String(raw ?? "").trim().replace(/\s+/g, " ");
   if (!value) return null;
   if (value.includes("مدير")) return "manager";
-  if (value.includes("مربي") || value.includes("المعلم") || value.includes("الأستاذ")) return "teacher";
-  if (value.includes("الطالب")) return "student";
-  if (value.includes("الصف")) return "class";
+  if (value.includes("مربي") || value.includes("المعلم") || value.includes("الأستاذ") || value.includes("المربي")) return "teacher";
+  if (value.includes("نوع") || value.includes("سبب")) return "type";
+  if (value.includes("الجنس") || value === "جنس") return "gender";
+  if (value.includes("الطالب") || value.includes("الاسم") || value === "اسم") return "student";
+  if (value.includes("الصف") || value.includes("الشعبة")) return "class";
   return null;
 }
 
-function cellValue(row: ExcelJS.Row, column: number) {
+function cellText(row: ExcelJS.Row, column?: number) {
   if (!column) return "";
-  const cell = row.getCell(column);
-  const value = cell?.value;
+  const value = row.getCell(column).value as unknown;
   if (value === null || value === undefined) return "";
+  if (typeof value === "object") {
+    const rich = value as { richText?: Array<{ text: string }>; text?: string; result?: unknown };
+    if (rich.richText) return rich.richText.map((part) => part.text).join("").trim();
+    if (rich.text) return String(rich.text).trim();
+    if (rich.result !== undefined) return String(rich.result).trim();
+  }
   return String(value).trim();
 }
+
+const SAMPLE_NAMES = new Set(["محمد أحمد علي", "يوسف خالد محمود", "سارة محمود حسن"]);
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -48,100 +53,98 @@ export async function POST(request: Request) {
   }
 
   const file = formData.get("file");
-  if (!(file instanceof File)) {
+  if (!(file instanceof File) || !file.size) {
     return NextResponse.json({ ok: false, message: "يجب رفع ملف إكسل (.xlsx) يحتوي على بيانات الشهادات." }, { status: 400 });
   }
+  if (file.size > 4 * 1024 * 1024) return NextResponse.json({ ok: false, message: "حجم الملف كبير جدًا (الحد 4 ميغابايت)." }, { status: 400 });
 
-  const teacherId = typeof formData.get("teacherId") === "string" ? (formData.get("teacherId") as string) : "";
-  const academicYear = typeof formData.get("academicYear") === "string" && (formData.get("academicYear") as string).trim() ? (formData.get("academicYear") as string).trim() : "2026/2027";
-  const reason = typeof formData.get("reason") === "string" && (formData.get("reason") as string).trim() ? (formData.get("reason") as string).trim() : "";
-
-  const db = getDb();
-  const teacherRows = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, user.id)).orderBy(asc(teacherProfiles.createdAt));
-  const profile = teacherRows.find((item) => item.id === teacherId) ?? teacherRows[0];
+  const field = (key: string) => (typeof formData.get(key) === "string" ? String(formData.get(key)).trim() : "");
+  const { profile } = await getTeacherProfile(user.id, field("teacherId"));
   if (!profile) return NextResponse.json({ ok: false, message: "لا يوجد معلم." }, { status: 404 });
+  const settings = profileSettings(profile);
+  const academicYear = field("academicYear") || profile.academicYear;
+  const defaultType = parseAwardType(field("awardType"));
+  const defaultGender = parseGender(field("gender"), settings.defaultGender);
+  const replaceClasses = field("replace") === "on";
 
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const stream = Readable.from([bytes]);
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.read(stream);
-
-  const created: Array<{
-    id: string;
-    studentName: string;
-    className: string;
-    teacherName: string;
-    managerName: string;
-  }> = [];
-
-  let processedSheets = 0;
-  const seenCertificates = new Set<string>();
-  const candidates: Array<{
-    userId: string;
-    teacherProfileId: string;
-    studentName: string;
-    className: string;
-    teacherName: string;
-    managerName: string;
-    academicYear: string;
-    reason: string;
-  }> = [];
-
-  for (const worksheet of workbook.worksheets) {
-    const headerRow = worksheet.getRow(1);
-    const headerMap = new Map<CertificateKind, number>();
-    headerRow.eachCell((cell, column) => {
-      const kind = resolveHeaderKind(normalizeHeader(cell.value));
-      if (kind && !headerMap.has(kind)) headerMap.set(kind, column);
-    });
-
-    const hasAnyHeader = ["student", "class", "teacher", "manager"].some((kind) => headerMap.has(kind as CertificateKind));
-    if (!hasAnyHeader) continue;
-
-    processedSheets += 1;
-    worksheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return;
-      const studentName = cellValue(row, headerMap.get("student") ?? 0).trim();
-      const className = cellValue(row, headerMap.get("class") ?? 0).trim();
-      const teacherName = cellValue(row, headerMap.get("teacher") ?? 0).trim();
-      const managerName = cellValue(row, headerMap.get("manager") ?? 0).trim();
-
-      if (!studentName && !className && !teacherName && !managerName) return;
-
-      if (!studentName || !className || !teacherName || !managerName) return;
-
-      const certificateKey = `${studentName}|${className}|${teacherName}|${managerName}`;
-      if (seenCertificates.has(certificateKey)) return;
-      seenCertificates.add(certificateKey);
-
-      candidates.push({ userId: user.id, teacherProfileId: profile.id, studentName, className, teacherName, managerName, academicYear, reason });
-    });
+  try {
+    await workbook.xlsx.read(Readable.from([Buffer.from(await file.arrayBuffer())]));
+  } catch {
+    return NextResponse.json({ ok: false, message: "تعذر فتح الملف. تأكد أنه ملف Excel بصيغة .xlsx (وليس .xls أو .csv)." }, { status: 400 });
   }
 
-  for (const candidate of candidates) {
-    const [inserted] = await db
-      .insert(awardCertificates)
-      .values({
-        userId: candidate.userId,
-        teacherProfileId: candidate.teacherProfileId,
-        studentName: candidate.studentName,
-        className: candidate.className,
-        teacherName: candidate.teacherName,
-        managerName: candidate.managerName,
-        academicYear: candidate.academicYear,
-        reason: candidate.reason,
-      })
-      .returning({ id: awardCertificates.id, studentName: awardCertificates.studentName, className: awardCertificates.className, teacherName: awardCertificates.teacherName, managerName: awardCertificates.managerName });
-    created.push(inserted);
+  const candidates: Array<typeof awardCertificates.$inferInsert> = [];
+  const seen = new Set<string>();
+  let skipped = 0;
+  let processedSheets = 0;
+
+  for (const worksheet of workbook.worksheets) {
+    // نبحث عن سطر العناوين ضمن أول 5 أسطر (قد يضيف المعلم عنوانًا أعلى الجدول).
+    let headerRowNumber = 0;
+    let headerMap = new Map<Column, number>();
+    for (let rowNumber = 1; rowNumber <= Math.min(5, worksheet.rowCount); rowNumber += 1) {
+      const map = new Map<Column, number>();
+      worksheet.getRow(rowNumber).eachCell((cell, column) => {
+        const kind = resolveHeader(cell.value);
+        if (kind && !map.has(kind)) map.set(kind, column);
+      });
+      if (map.has("student")) {
+        headerRowNumber = rowNumber;
+        headerMap = map;
+        break;
+      }
+    }
+    if (!headerRowNumber) continue;
+    processedSheets += 1;
+
+    worksheet.eachRow((row, rowNumber) => {
+      if (rowNumber <= headerRowNumber) return;
+      const studentName = cellText(row, headerMap.get("student")).replace(/\s+/g, " ");
+      const className = cellText(row, headerMap.get("class")).replace(/\s+/g, " ");
+      if (!studentName && !className) return;
+      if (SAMPLE_NAMES.has(studentName)) return; // أمثلة النموذج
+      if (!studentName || !className) {
+        skipped += 1;
+        return;
+      }
+      const key = `${studentName}|${className}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push({
+        userId: user.id,
+        teacherProfileId: profile.id,
+        studentName: studentName.slice(0, 120),
+        className: className.slice(0, 60),
+        teacherName: (cellText(row, headerMap.get("teacher")) || profile.name).slice(0, 120),
+        managerName: (cellText(row, headerMap.get("manager")) || settings.principalName).slice(0, 120),
+        academicYear,
+        awardType: parseAwardType(cellText(row, headerMap.get("type")), defaultType),
+        gender: parseGender(cellText(row, headerMap.get("gender")), defaultGender),
+      });
+    });
   }
 
   if (!processedSheets) {
-    return NextResponse.json({ ok: false, message: "تعذر العثور على أعمدة الشهادات في ملف الإكسل. الأعمدة المتوقعة: اسم الطالب، الصف، اسم مربي الصف، اسم مدير المدرسة." }, { status: 400 });
+    return NextResponse.json({ ok: false, message: "لم نجد عمود (اسم الطالب) في الملف. حمّل النموذج الجاهز من الموقع واملأه ثم ارفعه." }, { status: 400 });
+  }
+  if (!candidates.length) {
+    return NextResponse.json({ ok: false, message: "لا توجد أسماء طلاب في الملف. تأكد من تعبئة عمودي اسم الطالب والصف." }, { status: 400 });
+  }
+  if (candidates.length > 1500) return NextResponse.json({ ok: false, message: "الحد الأقصى 1500 شهادة في الملف الواحد." }, { status: 400 });
+
+  const db = getDb();
+  if (replaceClasses) {
+    const classNames = [...new Set(candidates.map((item) => item.className))];
+    await db
+      .delete(awardCertificates)
+      .where(and(eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, profile.id), inArray(awardCertificates.className, classNames)));
+  }
+  for (let start = 0; start < candidates.length; start += 200) {
+    await db.insert(awardCertificates).values(candidates.slice(start, start + 200));
   }
 
-  if (!created.length) {
-    return NextResponse.json({ ok: false, message: "لم تتمكن من إنشاء شهادات من ملف الإكسل. تأكد من صحة الأعمدة والمحتوى." }, { status: 400 });
-  }
-
-  return NextResponse.json({ ok: true, created, processedSheets });
+  await writeAuditLog(user, "certificates_uploaded", "رفع ملف شهادات التقدير", { teacherId: profile.id, count: candidates.length, skipped });
+  const classes = [...new Set(candidates.map((item) => item.className))];
+  return NextResponse.json({ ok: true, count: candidates.length, skipped, classes });
 }

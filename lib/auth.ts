@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { sessions, users } from "@/db/schema";
+import { ensureCertificateSchema } from "@/lib/certificate-schema";
 
 const SESSION_COOKIE = "ser_teacher_session";
 const SESSION_DAYS = 30;
@@ -44,6 +45,7 @@ export async function getCurrentUser() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
+  await ensureCertificateSchema();
   const db = getDb();
   const [row] = await db
     .select({ user: users })
