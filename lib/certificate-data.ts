@@ -2,15 +2,32 @@ import "server-only";
 
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { teacherProfiles, type TeacherProfile } from "@/db/schema";
+import { teacherProfiles, type TeacherProfile, type User } from "@/db/schema";
 import { normalizeSettings, type CertificateSettings } from "@/lib/certificates";
 import type { CertificateBranding } from "@/components/print/certificate-view";
 
-export async function getTeacherProfile(userId: string, teacherId?: string | null) {
+type CertificateUser = Pick<User, "id" | "role" | "fullName">;
+
+/** ملف المعلم الذي تُحفظ عليه الشهادات. لحساب المدير يُنشأ ملف خاص تلقائيًا عند أول استخدام. */
+export async function getTeacherProfile(user: CertificateUser, teacherId?: string | null) {
   const db = getDb();
-  const rows = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, userId)).orderBy(asc(teacherProfiles.createdAt));
+  let rows = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, user.id)).orderBy(asc(teacherProfiles.createdAt));
+  if (!rows.length && user.role === "admin") {
+    await db.insert(teacherProfiles).values({ userId: user.id, name: user.fullName });
+    rows = await db.select().from(teacherProfiles).where(eq(teacherProfiles.userId, user.id)).orderBy(asc(teacherProfiles.createdAt));
+  }
   const profile = rows.find((item) => item.id === teacherId) ?? rows[0] ?? null;
   return { profile, profiles: rows };
+}
+
+export function certificatesPath(user: Pick<User, "role">) {
+  return user.role === "admin" ? "/admin/certificates" : "/certificates";
+}
+
+/** الأسماء الافتراضية عند ترك الخانات فارغة: المعلم يوقّع كمربي صف، والمدير يوقّع كمدير مدرسة. */
+export function signatureDefaults(user: Pick<User, "role" | "fullName">, profile: TeacherProfile, settings: CertificateSettings) {
+  if (user.role === "admin") return { teacherName: "", principalName: settings.principalName || user.fullName };
+  return { teacherName: profile.name, principalName: settings.principalName };
 }
 
 export function profileSettings(profile: TeacherProfile): CertificateSettings {

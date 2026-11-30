@@ -6,7 +6,7 @@ import { CertificateView } from "@/components/print/certificate-view";
 import { getDb } from "@/db";
 import { awardCertificates } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
-import { requireTeacher } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { getTeacherProfile, profileBranding, profileSettings } from "@/lib/certificate-data";
 import { designStage, isDesign, parseGradeLevel, stageForClass } from "@/lib/certificates";
 
@@ -18,9 +18,9 @@ type Query = { teacherId?: string; class?: string; ids?: string; kids?: string; 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function PrintCertificatesPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const user = await requireTeacher();
+  const user = await requireUser();
   const query = await searchParams;
-  const { profile } = await getTeacherProfile(user.id, query.teacherId);
+  const { profile } = await getTeacherProfile(user, query.teacherId);
   if (!profile) notFound();
 
   const settings = profileSettings(profile);

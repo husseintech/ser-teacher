@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { getTeacherProfile, profileSettings } from "@/lib/certificate-data";
+import { getTeacherProfile, profileSettings, signatureDefaults } from "@/lib/certificate-data";
 import { AWARD_TYPES } from "@/lib/certificates";
 
 export const dynamic = "force-dynamic";
@@ -13,10 +13,10 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ ok: false, message: "يلزم تسجيل الدخول." }, { status: 401 });
   const teacherId = new URL(request.url).searchParams.get("teacherId");
-  const { profile } = await getTeacherProfile(user.id, teacherId);
-  const settings = profile ? profileSettings(profile) : null;
-  const teacherName = profile?.name ?? "";
-  const principal = settings?.principalName ?? "";
+  const { profile } = await getTeacherProfile(user, teacherId);
+  const defaults = profile ? signatureDefaults(user, profile, profileSettings(profile)) : null;
+  const teacherName = defaults?.teacherName ?? "";
+  const principal = defaults?.principalName ?? "";
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "SER Teacher";

@@ -6,7 +6,7 @@ import { getDb } from "@/db";
 import { awardCertificates } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
-import { getTeacherProfile, profileSettings } from "@/lib/certificate-data";
+import { getTeacherProfile, profileSettings, signatureDefaults } from "@/lib/certificate-data";
 import { parseAwardType, parseGender } from "@/lib/certificates";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,6 @@ const SAMPLE_NAMES = new Set(["محمد أحمد علي", "يوسف خالد م�
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ ok: false, message: "يلزم تسجيل الدخول." }, { status: 401 });
-  if (user.role === "admin") return NextResponse.json({ ok: false, message: "هذه الأداة للمعلمين." }, { status: 403 });
 
   let formData: FormData;
   try {
@@ -59,9 +58,10 @@ export async function POST(request: Request) {
   if (file.size > 4 * 1024 * 1024) return NextResponse.json({ ok: false, message: "حجم الملف كبير جدًا (الحد 4 ميغابايت)." }, { status: 400 });
 
   const field = (key: string) => (typeof formData.get(key) === "string" ? String(formData.get(key)).trim() : "");
-  const { profile } = await getTeacherProfile(user.id, field("teacherId"));
+  const { profile } = await getTeacherProfile(user, field("teacherId"));
   if (!profile) return NextResponse.json({ ok: false, message: "لا يوجد معلم." }, { status: 404 });
   const settings = profileSettings(profile);
+  const defaults = signatureDefaults(user, profile, settings);
   const academicYear = field("academicYear") || profile.academicYear;
   const defaultType = parseAwardType(field("awardType"));
   const defaultGender = parseGender(field("gender"), settings.defaultGender);
@@ -116,8 +116,8 @@ export async function POST(request: Request) {
         teacherProfileId: profile.id,
         studentName: studentName.slice(0, 120),
         className: className.slice(0, 60),
-        teacherName: (cellText(row, headerMap.get("teacher")) || profile.name).slice(0, 120),
-        managerName: (cellText(row, headerMap.get("manager")) || settings.principalName).slice(0, 120),
+        teacherName: (cellText(row, headerMap.get("teacher")) || defaults.teacherName).slice(0, 120),
+        managerName: (cellText(row, headerMap.get("manager")) || defaults.principalName).slice(0, 120),
         academicYear,
         awardType: parseAwardType(cellText(row, headerMap.get("type")), defaultType),
         gender: parseGender(cellText(row, headerMap.get("gender")), defaultGender),

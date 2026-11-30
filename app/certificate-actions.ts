@@ -7,8 +7,8 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { awardCertificates, classes, students, teacherProfiles } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
-import { requireTeacher } from "@/lib/auth";
-import { getTeacherProfile, profileSettings } from "@/lib/certificate-data";
+import { requireUser } from "@/lib/auth";
+import { certificatesPath, getTeacherProfile, profileSettings, signatureDefaults } from "@/lib/certificate-data";
 import { isAwardType, normalizeSettings, parseAwardType, parseGender, STATE_LOGO_MODES } from "@/lib/certificates";
 
 const MAX_LOGO_LENGTH = 1_500_000; // ~1.1MB صورة بعد الضغط داخل المتصفح
@@ -27,17 +27,22 @@ function imageDataUrl(formData: FormData, key: string) {
 }
 
 async function ownedProfile(formData: FormData) {
-  const user = await requireTeacher();
+  const user = await requireUser();
   const teacherId = text(formData, "teacherId", 64);
-  const { profile } = await getTeacherProfile(user.id, teacherId);
+  const { profile } = await getTeacherProfile(user, teacherId);
   if (!profile) throw new Error("لا يوجد معلم في هذا الحساب.");
   return { user, profile };
 }
 
-function back(profileId: string, className?: string) {
+function back(user: { role: string }, profileId: string, className?: string) {
   const params = new URLSearchParams({ teacherId: profileId });
   if (className) params.set("class", className);
-  return `/certificates?${params.toString()}`;
+  return `${certificatesPath(user)}?${params.toString()}`;
+}
+
+function refresh() {
+  revalidatePath("/certificates");
+  revalidatePath("/admin/certificates");
 }
 
 export async function saveCertificateSettingsAction(formData: FormData) {
@@ -70,7 +75,7 @@ export async function saveCertificateSettingsAction(formData: FormData) {
     .where(eq(teacherProfiles.id, profile.id));
 
   await writeAuditLog(user, "certificate_settings_saved", "حفظ إعدادات شهادات التقدير", { teacherId: profile.id });
-  revalidatePath("/certificates");
+  refresh();
 }
 
 const addSchema = z.object({
@@ -90,8 +95,8 @@ export async function addCertificateAction(formData: FormData) {
       teacherProfileId: profile.id,
       studentName: parsed.studentName,
       className: parsed.className,
-      teacherName: text(formData, "teacherName") || profile.name,
-      managerName: text(formData, "managerName") || settings.principalName || "",
+      teacherName: text(formData, "teacherName") || signatureDefaults(user, profile, settings).teacherName,
+      managerName: text(formData, "managerName") || signatureDefaults(user, profile, settings).principalName,
       academicYear: text(formData, "academicYear", 20) || profile.academicYear,
       reason: text(formData, "reason", 240),
       awardType,
@@ -100,9 +105,9 @@ export async function addCertificateAction(formData: FormData) {
     .returning({ id: awardCertificates.id });
 
   await writeAuditLog(user, "certificate_added", "إضافة شهادة تقدير لطالب", { teacherId: profile.id });
-  revalidatePath("/certificates");
+  refresh();
   if (formData.get("intent") === "print") redirect(`/print/certificates?teacherId=${profile.id}&ids=${inserted.id}`);
-  redirect(back(profile.id, parsed.className));
+  redirect(back(user, profile.id, parsed.className));
 }
 
 /** إنشاء شهادات لكل طلاب صف مسجّل مسبقًا في "بياناتي وصفوفي". */
@@ -122,7 +127,7 @@ export async function addCertificatesFromRosterAction(formData: FormData) {
     .from(students)
     .where(and(eq(students.classId, schoolClass.id), eq(students.userId, user.id), eq(students.active, true)))
     .orderBy(asc(students.position));
-  if (!roster.length) redirect(back(profile.id, schoolClass.name));
+  if (!roster.length) redirect(back(user, profile.id, schoolClass.name));
 
   const awardType = parseAwardType(text(formData, "awardType"));
   const gender = parseGender(text(formData, "gender"), settings.defaultGender);
@@ -141,8 +146,8 @@ export async function addCertificatesFromRosterAction(formData: FormData) {
     })),
   );
   await writeAuditLog(user, "certificates_from_roster", "إنشاء شهادات لطلاب صف", { teacherId: profile.id, count: roster.length });
-  revalidatePath("/certificates");
-  redirect(back(profile.id, schoolClass.name));
+  refresh();
+  redirect(back(user, profile.id, schoolClass.name));
 }
 
 export async function updateCertificateAction(formData: FormData) {
@@ -158,7 +163,7 @@ export async function updateCertificateAction(formData: FormData) {
       updatedAt: new Date(),
     })
     .where(and(eq(awardCertificates.id, id), eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, profile.id)));
-  revalidatePath("/certificates");
+  refresh();
 }
 
 export async function deleteCertificatesAction(formData: FormData) {
@@ -175,6 +180,6 @@ export async function deleteCertificatesAction(formData: FormData) {
   else return;
 
   await writeAuditLog(user, "certificates_deleted", "حذف شهادات تقدير", { teacherId: profile.id, scope: ids.length ? "ids" : scope });
-  revalidatePath("/certificates");
-  if (!ids.length) redirect(back(profile.id));
+  refresh();
+  if (!ids.length) redirect(back(user, profile.id));
 }
