@@ -9,7 +9,7 @@ import { awardCertificates, classes, students, teacherProfiles } from "@/db/sche
 import { writeAuditLog } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { certificatesPath, getTeacherProfile, profileSettings, signatureDefaults } from "@/lib/certificate-data";
-import { isAwardType, normalizeSettings, parseAwardType, parseGender, STATE_LOGO_MODES } from "@/lib/certificates";
+import { isAwardType, normalizeSettings, normalizeTexts, parseAwardType, parseGender, STATE_LOGO_MODES } from "@/lib/certificates";
 
 const MAX_LOGO_LENGTH = 1_500_000; // ~1.1MB صورة بعد الضغط داخل المتصفح
 
@@ -75,6 +75,22 @@ export async function saveCertificateSettingsAction(formData: FormData) {
     .where(eq(teacherProfiles.id, profile.id));
 
   await writeAuditLog(user, "certificate_settings_saved", "حفظ إعدادات شهادات التقدير", { teacherId: profile.id });
+  refresh();
+}
+
+/** حفظ عبارات الشهادة (قوالب مرحلة الأطفال والمرحلة الرسمية). */
+export async function saveCertificateTextsAction(formData: FormData) {
+  const { user, profile } = await ownedProfile(formData);
+  const current = profileSettings(profile);
+  let raw: unknown = {};
+  try {
+    raw = JSON.parse(text(formData, "texts", 20_000) || "{}");
+  } catch {
+    throw new Error("تعذر قراءة العبارات.");
+  }
+  const settings = { ...current, texts: normalizeTexts(raw) };
+  await getDb().update(teacherProfiles).set({ certificateSettings: settings, updatedAt: new Date() }).where(eq(teacherProfiles.id, profile.id));
+  await writeAuditLog(user, "certificate_texts_saved", "تعديل عبارات شهادات التقدير", { teacherId: profile.id });
   refresh();
 }
 
@@ -155,11 +171,13 @@ export async function updateCertificateAction(formData: FormData) {
   const id = z.string().uuid().parse(text(formData, "id", 64));
   const awardType = text(formData, "awardType");
   const gender = text(formData, "gender");
+  const reason = formData.has("reason") ? text(formData, "reason", 240) : null;
   await getDb()
     .update(awardCertificates)
     .set({
       ...(isAwardType(awardType) ? { awardType } : {}),
       ...(gender === "male" || gender === "female" ? { gender } : {}),
+      ...(reason !== null ? { reason } : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(awardCertificates.id, id), eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, profile.id)));

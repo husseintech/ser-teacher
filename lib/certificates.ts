@@ -42,6 +42,7 @@ export type CertificateSettings = {
   stateLogoMode: StateLogoMode;
   defaultGender: Gender;
   showMinistryHeader: boolean;
+  texts: CertificateTexts;
 };
 
 export const DEFAULT_CERTIFICATE_SETTINGS: CertificateSettings = {
@@ -51,6 +52,9 @@ export const DEFAULT_CERTIFICATE_SETTINGS: CertificateSettings = {
   stateLogoMode: "emblem",
   defaultGender: "male",
   showMinistryHeader: true,
+  get texts() {
+    return DEFAULT_TEXTS;
+  },
 };
 
 export function isAwardType(value: unknown): value is AwardType {
@@ -81,6 +85,7 @@ export function normalizeSettings(raw: unknown): CertificateSettings {
     stateLogoMode,
     defaultGender: value.defaultGender === "female" ? "female" : "male",
     showMinistryHeader: value.showMinistryHeader !== false,
+    texts: normalizeTexts(value.texts),
   };
 }
 
@@ -194,4 +199,119 @@ export function studentTitle(gender: Gender, stage: CertificateStage) {
 export function wishText(gender: Gender, stage: CertificateStage) {
   if (stage === "kids") return gender === "female" ? "أحسنتِ يا بطلة! نفخر بكِ ونتمنى لكِ دوام التألق" : "أحسنتَ يا بطل! نفخر بك ونتمنى لك دوام التألق";
   return gender === "female" ? "متمنين لها دوام التقدم والنجاح والتميز" : "متمنين له دوام التقدم والنجاح والتميز";
+}
+
+// ================= عبارات الشهادة القابلة للتعديل =================
+
+export const TEXT_FIELDS = [
+  { key: "title", label: "عنوان الشهادة", multiline: false },
+  { key: "badge", label: "الشارة تحت العنوان", multiline: false },
+  { key: "lead", label: "العبارة قبل اسم الطالب", multiline: true },
+  { key: "body", label: "النص بعد اسم الطالب", multiline: true },
+  { key: "wish", label: "عبارة الختام / الدعاء", multiline: true },
+  { key: "teacherRole", label: "صفة الموقّع الأول", multiline: false },
+  { key: "principalRole", label: "صفة الموقّع الثاني", multiline: false },
+] as const;
+
+export type TextKey = (typeof TEXT_FIELDS)[number]["key"];
+export type StageTexts = Record<TextKey, string>;
+export type CertificateTexts = Record<CertificateStage, StageTexts>;
+
+export const DEFAULT_TEXTS: CertificateTexts = {
+  kids: {
+    title: "شهادة تقدير",
+    badge: "★ {النوع} ★",
+    lead: "نهدي هذه الشهادة بكل فخر إلى {البطل/البطلة}",
+    body: "{طالب/طالبة} الصف {الصف}، {السبب}",
+    wish: "{أحسنتَ يا بطل/أحسنتِ يا بطلة}! {نفخر بك ونتمنى لك/نفخر بكِ ونتمنى لكِ} دوام التألق",
+    teacherRole: "معلم/ة الصف",
+    principalRole: "مدير/ة المدرسة",
+  },
+  formal: {
+    title: "شهادة تقدير",
+    badge: "{النوع}",
+    lead: "تتقدم إدارة {المدرسة} بخالص الشكر وعظيم التقدير إلى {الطالب/الطالبة}",
+    body: "{من طلبة/من طالبات} الصف {الصف}، وذلك {السبب} خلال العام الدراسي {العام}",
+    wish: "{متمنين له/متمنين لها} دوام التقدم والنجاح والتميز",
+    teacherRole: "مربي/ة الصف",
+    principalRole: "مدير/ة المدرسة",
+  },
+};
+
+export const TEXT_PLACEHOLDERS = [
+  { token: "{الصف}", help: "اسم الصف" },
+  { token: "{السبب}", help: "سبب التقدير حسب نوع الشهادة (أو العبارة الخاصة بالطالب)" },
+  { token: "{النوع}", help: "نوع الشهادة، مثل: التفوق الدراسي" },
+  { token: "{العام}", help: "العام الدراسي" },
+  { token: "{المدرسة}", help: "اسم المدرسة" },
+  { token: "{المعلم}", help: "اسم مربي الصف" },
+  { token: "{المدير}", help: "اسم مدير المدرسة" },
+  { token: "{مذكر/مؤنث}", help: "يختار الكلمة حسب جنس الطالب، مثل {له/لها} أو {الطالب/الطالبة}" },
+] as const;
+
+const MAX_TEXT = 400;
+
+function normalizeStageTexts(raw: unknown, stage: CertificateStage): StageTexts {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const result = { ...DEFAULT_TEXTS[stage] };
+  for (const field of TEXT_FIELDS) {
+    const text = value[field.key];
+    if (typeof text === "string") result[field.key] = text.replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
+  }
+  return result;
+}
+
+export function normalizeTexts(raw: unknown): CertificateTexts {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { kids: normalizeStageTexts(value.kids, "kids"), formal: normalizeStageTexts(value.formal, "formal") };
+}
+
+export type TextSegment = { text: string; strong?: boolean };
+export type TemplateVars = {
+  gender: Gender;
+  className: string;
+  reason: string;
+  awardLabel: string;
+  academicYear: string;
+  school: string;
+  teacherName: string;
+  managerName: string;
+};
+
+/**
+ * يحوّل القالب إلى مقاطع نصية. المتغيرات مثل {الصف} تُستبدل بقيمها (الصف والعام بخط عريض)،
+ * و{أ/ب} يختار الكلمة الأولى للطالب والثانية للطالبة. أي نص آخر بين أقواس يبقى كما هو.
+ */
+export function renderTemplate(template: string, vars: TemplateVars): TextSegment[] {
+  const segments: TextSegment[] = [];
+  const pattern = /\{([^{}]{1,80})\}/g;
+  let last = 0;
+  for (const match of template.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) segments.push({ text: template.slice(last, index) });
+    const token = match[1].trim();
+    switch (token) {
+      case "الصف": segments.push({ text: vars.className, strong: true }); break;
+      case "العام": segments.push({ text: vars.academicYear, strong: true }); break;
+      case "السبب": segments.push({ text: vars.reason }); break;
+      case "النوع": segments.push({ text: vars.awardLabel }); break;
+      case "المدرسة": segments.push({ text: vars.school || "المدرسة" }); break;
+      case "المعلم": segments.push({ text: vars.teacherName }); break;
+      case "المدير": segments.push({ text: vars.managerName }); break;
+      default:
+        if (token.includes("/")) {
+          const [male, female] = token.split("/");
+          segments.push({ text: (vars.gender === "female" ? female ?? male : male).trim() });
+        } else {
+          segments.push({ text: match[0] });
+        }
+    }
+    last = index + match[0].length;
+  }
+  if (last < template.length) segments.push({ text: template.slice(last) });
+  return segments.filter((segment) => segment.text);
+}
+
+export function templateToPlain(template: string, vars: TemplateVars) {
+  return renderTemplate(template, vars).map((segment) => segment.text).join("");
 }

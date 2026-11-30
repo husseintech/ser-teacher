@@ -42,5 +42,6 @@ export function profileBranding(profile: TeacherProfile, settings = profileSetti
     stateLogo: profile.stateLogo,
     stateLogoMode: settings.stateLogoMode === "custom" && !profile.stateLogo ? "emblem" : settings.stateLogoMode,
     showMinistryHeader: settings.showMinistryHeader,
+    texts: settings.texts,
   };
 }

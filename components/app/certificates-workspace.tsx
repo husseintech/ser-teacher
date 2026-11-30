@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq } from "drizzle-orm";
-import { Award, Palette, Printer, Trash2, UserPlus, Users } from "lucide-react";
+import { Award, Palette, PenLine, Printer, Trash2, UserPlus, Users } from "lucide-react";
 import { addCertificateAction, addCertificatesFromRosterAction, deleteCertificatesAction } from "@/app/certificate-actions";
 import { ConfirmSubmit } from "@/components/app/confirm-submit";
 import { CertificateSettingsForm } from "@/components/app/certificate-settings-form";
+import { CertificateTextsEditor } from "@/components/app/certificate-texts-editor";
 import { CertificateTable, type CertificateRow } from "@/components/app/certificate-table";
 import { CertificateThumb } from "@/components/app/certificate-thumb";
 import { CertificateUploadForm } from "@/components/app/certificate-upload-form";
@@ -41,6 +42,7 @@ export async function CertificatesWorkspace({ user, query }: { user: User; query
         managerName: awardCertificates.managerName,
         awardType: awardCertificates.awardType,
         gender: awardCertificates.gender,
+        reason: awardCertificates.reason,
       })
       .from(awardCertificates)
       .where(and(eq(awardCertificates.userId, user.id), eq(awardCertificates.teacherProfileId, profile.id)))
@@ -253,6 +255,24 @@ export async function CertificatesWorkspace({ user, query }: { user: User; query
             <div>لا توجد شهادات بعد. ابدأ بتحميل نموذج الإكسل أو إضافة طالب.</div>
           </div>
         )}
+      </section>
+
+      <section className="card" id="texts" style={{ marginBottom: 18 }}>
+        <div className="card-title">
+          <PenLine color="var(--green)" />
+          <div>
+            <h2>عبارات الشهادة</h2>
+            <span style={{ color: "var(--muted)" }}>عدّل كل نص في الشهادة وشاهد النتيجة فورًا. لكل مرحلة عباراتها، وتُطبَّق على جميع الشهادات.</span>
+          </div>
+        </div>
+        <CertificateTextsEditor
+          teacherId={profile.id}
+          initialTexts={settings.texts}
+          branding={branding}
+          designs={{ kids: settings.kidsDesign, formal: settings.formalDesign }}
+          sample={{ teacherName: sample.teacherName, managerName: sample.managerName, academicYear: sample.academicYear }}
+          defaultGender={settings.defaultGender}
+        />
       </section>
 
       <section className="card" id="design">

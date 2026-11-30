@@ -442,3 +442,15 @@ a.cert-step:hover { transform: translateY(-2px); }
 @media (max-width: 650px) {
   .cert-steps, .cert-design-grid { grid-template-columns: 1fr; }
 }
+.cert-texts-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.cert-texts-toolbar button.cert-chip { font: inherit; font-size: 14px; font-weight: 700; }
+.cert-texts-preview-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.cert-texts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
+.cert-texts-side { position: sticky; top: 14px; display: flex; flex-direction: column; gap: 14px; }
+.cert-text-input { resize: vertical; min-height: 64px; line-height: 1.6; }
+.cert-tokens { padding: 12px; border-radius: 12px; background: #f7fafb; border: 1px solid var(--line); }
+button.cert-token { font: inherit; font-size: 13.5px; font-weight: 700; color: var(--green-dark); border-style: dashed; }
+button.cert-token:hover { border-color: var(--green); }
+.cert-token-help { margin: 10px 0 0; padding-inline-start: 18px; line-height: 1.8; }
+.cert-custom-reason { color: var(--green-dark); max-width: 260px; }
+@media (max-width: 1000px) { .cert-texts-grid { grid-template-columns: 1fr; } .cert-texts-side { position: static; order: -1; } }

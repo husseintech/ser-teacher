@@ -21,12 +21,14 @@ import {
 import {
   awardReasonText,
   awardTypeLabel,
+  DEFAULT_TEXTS,
   designStage,
-  studentTitle,
-  wishText,
+  renderTemplate,
   type CertificateDesign,
+  type CertificateTexts,
   type Gender,
   type StateLogoMode,
+  type TemplateVars,
 } from "@/lib/certificates";
 
 export type CertificateViewData = {
@@ -47,7 +49,12 @@ export type CertificateBranding = {
   stateLogo?: string | null;
   stateLogoMode: StateLogoMode;
   showMinistryHeader: boolean;
+  texts?: CertificateTexts;
 };
+
+function Template({ template, vars }: { template: string; vars: TemplateVars }) {
+  return <>{renderTemplate(template, vars).map((segment, index) => (segment.strong ? <b key={index}>{segment.text}</b> : <span key={index}>{segment.text}</span>))}</>;
+}
 
 const ART: Record<CertificateDesign, () => React.ReactElement> = {
   "kids-stars": KidsStarsArt,
@@ -89,8 +96,17 @@ export function CertificateView({ data, branding, design }: { data: CertificateV
   const Art = ART[design];
   const school = schoolLabel(branding.schoolName);
   const reason = data.reason?.trim() || awardReasonText({ awardType: data.awardType, gender, stage });
-  const label = awardTypeLabel(data.awardType);
-  const title = studentTitle(gender, stage);
+  const texts = (branding.texts ?? DEFAULT_TEXTS)[stage];
+  const vars: TemplateVars = {
+    gender,
+    className: data.className,
+    reason,
+    awardLabel: awardTypeLabel(data.awardType),
+    academicYear: data.academicYear,
+    school,
+    teacherName: data.teacherName,
+    managerName: data.managerName,
+  };
 
   return (
     <article className={`cert-page cert-${design} cert-stage-${stage}`} aria-label={`شهادة تقدير - ${data.studentName}`}>
@@ -127,36 +143,17 @@ export function CertificateView({ data, branding, design }: { data: CertificateV
         )}
 
         <div className="cert-main">
-        <h1 className="cert-title">شهادة تقدير</h1>
-        <div className="cert-badge">{stage === "kids" ? `★ ${label} ★` : label}</div>
-
-        {stage === "kids" ? (
-          <>
-            <p className="cert-lead">نهدي هذه الشهادة بكل فخر إلى {title}</p>
-            <div className={`cert-name${nameSizeClass(data.studentName)}`}>{data.studentName}</div>
-            <p className="cert-body">
-              {gender === "female" ? "طالبة" : "طالب"} الصف <b>{data.className}</b>، {reason}
-            </p>
-            <p className="cert-wish">{wishText(gender, stage)}</p>
-          </>
-        ) : (
-          <>
-            <p className="cert-lead">
-              {school ? `تتقدم إدارة ${school}` : "تتقدم إدارة المدرسة"} بخالص الشكر وعظيم التقدير إلى {title}
-            </p>
-            <div className={`cert-name${nameSizeClass(data.studentName)}`}>{data.studentName}</div>
-            <p className="cert-body">
-              {gender === "female" ? "من طالبات" : "من طلبة"} الصف <b>{data.className}</b>، وذلك {reason}
-              {data.academicYear ? <> خلال العام الدراسي <b dir="ltr">{data.academicYear}</b></> : null}،
-              {" "}{wishText(gender, stage)}.
-            </p>
-          </>
-        )}
+        <h1 className="cert-title"><Template template={texts.title} vars={vars} /></h1>
+        {texts.badge ? <div className="cert-badge"><Template template={texts.badge} vars={vars} /></div> : null}
+        {texts.lead ? <p className="cert-lead"><Template template={texts.lead} vars={vars} /></p> : null}
+        <div className={`cert-name${nameSizeClass(data.studentName)}`}>{data.studentName}</div>
+        {texts.body ? <p className="cert-body"><Template template={texts.body} vars={vars} /></p> : null}
+        {texts.wish ? <p className="cert-wish"><Template template={texts.wish} vars={vars} /></p> : null}
         </div>
 
         <footer className="cert-signatures">
           <div className="cert-signature">
-            <span className="cert-signature-role">{stage === "kids" ? "معلم/ة الصف" : "مربي/ة الصف"}</span>
+            <span className="cert-signature-role"><Template template={texts.teacherRole} vars={vars} /></span>
             <span className="cert-signature-line" />
             <strong>{data.teacherName}</strong>
           </div>
@@ -164,7 +161,7 @@ export function CertificateView({ data, branding, design }: { data: CertificateV
             <span>{stage === "kids" && data.academicYear ? <><small>العام الدراسي</small><b dir="ltr">{data.academicYear}</b></> : "ختم المدرسة"}</span>
           </div>
           <div className="cert-signature">
-            <span className="cert-signature-role">مدير/ة المدرسة</span>
+            <span className="cert-signature-role"><Template template={texts.principalRole} vars={vars} /></span>
             <span className="cert-signature-line" />
             <strong>{data.managerName}</strong>
           </div>

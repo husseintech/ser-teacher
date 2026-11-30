@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { awardReasonText, normalizeSettings, parseAwardType, parseGender, parseGradeLevel, stageForClass } from "./certificates";
+import { awardReasonText, normalizeSettings, normalizeTexts, renderTemplate, templateToPlain, parseAwardType, parseGender, parseGradeLevel, stageForClass } from "./certificates";
 
 describe("parseGradeLevel", () => {
   it("reads Arabic ordinal class names", () => {
@@ -62,5 +62,26 @@ describe("parsers", () => {
     expect(settings.kidsDesign).toBe("kids-stars");
     expect(settings.formalDesign).toBe("formal-gold");
     expect(settings.stateLogoMode).toBe("flag");
+  });
+});
+
+describe("renderTemplate", () => {
+  const vars = { gender: "female" as const, className: "الرابع أ", reason: "لتفوقها", awardLabel: "التفوق الدراسي", academicYear: "2026/2027", school: "مدرسة النور", teacherName: "أحمد", managerName: "حسين" };
+
+  it("replaces variables and picks gendered words", () => {
+    const plain = templateToPlain("{من طلبة/من طالبات} الصف {الصف} {السبب} {متمنين له/متمنين لها}", vars);
+    expect(plain).toBe("من طالبات الصف الرابع أ لتفوقها متمنين لها");
+  });
+
+  it("bolds class and year and keeps unknown tokens", () => {
+    const segments = renderTemplate("الصف {الصف} {مجهول}", vars);
+    expect(segments.find((s) => s.text === "الرابع أ")?.strong).toBe(true);
+    expect(segments.map((s) => s.text).join("")).toContain("{مجهول}");
+  });
+
+  it("falls back to defaults for missing texts", () => {
+    const texts = normalizeTexts({ formal: { title: "  شهادة شكر  " } });
+    expect(texts.formal.title).toBe("شهادة شكر");
+    expect(texts.kids.title).toBe("شهادة تقدير");
   });
 });

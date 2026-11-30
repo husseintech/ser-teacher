@@ -1,6 +1,6 @@
 "use client";
 
-import { Printer, Trash2 } from "lucide-react";
+import { PenLine, Printer, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { deleteCertificatesAction, updateCertificateAction } from "@/app/certificate-actions";
 import { AWARD_TYPES } from "@/lib/certificates";
@@ -13,6 +13,7 @@ export type CertificateRow = {
   managerName: string;
   awardType: string;
   gender: string;
+  reason: string;
   stage: "kids" | "formal";
 };
 
@@ -31,7 +32,16 @@ export function CertificateTable({ rows, teacherId }: { rows: CertificateRow[]; 
     });
   }
 
-  function update(id: string, key: "awardType" | "gender", value: string) {
+  function editReason(row: CertificateRow) {
+    const value = window.prompt(
+      `عبارة تقدير خاصة لـ ${row.studentName}\n(تحل محل {السبب} في نص الشهادة. اتركها فارغة للعودة إلى العبارة التلقائية حسب نوع الشهادة)`,
+      row.reason,
+    );
+    if (value === null) return;
+    update(row.id, "reason", value.trim());
+  }
+
+  function update(id: string, key: "awardType" | "gender" | "reason", value: string) {
     const data = new FormData();
     data.set("teacherId", teacherId);
     data.set("id", id);
@@ -84,7 +94,10 @@ export function CertificateTable({ rows, teacherId }: { rows: CertificateRow[]; 
             {rows.map((row) => (
               <tr key={row.id} className={selected.has(row.id) ? "is-selected" : undefined}>
                 <td><input type="checkbox" aria-label={`تحديد ${row.studentName}`} checked={selected.has(row.id)} onChange={() => toggle(row.id)} /></td>
-                <td><strong>{row.studentName}</strong></td>
+                <td>
+                  <strong>{row.studentName}</strong>
+                  {row.reason ? <div className="table-subtext cert-custom-reason">✎ {row.reason}</div> : null}
+                </td>
                 <td>{row.className}</td>
                 <td>
                   <select className="cert-inline-select" defaultValue={row.awardType} onChange={(event) => update(row.id, "awardType", event.target.value)} aria-label="نوع الشهادة">
@@ -101,6 +114,7 @@ export function CertificateTable({ rows, teacherId }: { rows: CertificateRow[]; 
                 <td className="table-subtext">{row.teacherName || "—"}<br />{row.managerName || <span style={{ color: "var(--red)" }}>بدون اسم مدير</span>}</td>
                 <td>
                   <div className="cert-row-actions">
+                    <button className="btn btn-secondary btn-small" type="button" onClick={() => editReason(row)} disabled={pending} title="عبارة تقدير خاصة بهذا الطالب"><PenLine size={15} /></button>
                     <a className="btn btn-secondary btn-small" href={printHref([row.id])} target="_blank" rel="noreferrer" title="طباعة أو تحميل هذه الشهادة"><Printer size={15} /></a>
                     <button className="btn btn-danger btn-small" type="button" onClick={() => remove([row.id])} disabled={pending} title="حذف"><Trash2 size={15} /></button>
                   </div>

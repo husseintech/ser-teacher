@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Download, Printer } from "lucide-react";
+import { ArrowRight, Download, PenLine, Printer } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CERTIFICATE_DESIGNS } from "@/lib/certificates";
@@ -18,6 +18,20 @@ export function CertificateToolbar({ count, kidsDesign, formalDesign, hasKids, h
   const searchParams = useSearchParams();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  const EDITABLE = ".cert-title, .cert-badge, .cert-lead, .cert-name, .cert-body, .cert-wish, .cert-signature-role, .cert-signature strong, .cert-head-text strong, .cert-head-text span";
+
+  function toggleEditing() {
+    const next = !editing;
+    document.querySelectorAll<HTMLElement>(`.cert-print-root ${EDITABLE.split(", ").join(", .cert-print-root ")}`).forEach((element) => {
+      if (next) element.setAttribute("contenteditable", "true");
+      else element.removeAttribute("contenteditable");
+    });
+    document.querySelector(".cert-print-root")?.classList.toggle("cert-editing", next);
+    setEditing(next);
+    setStatus(next ? "وضع التعديل المباشر: اضغط على أي نص في الشهادة وعدّله، ثم اطبع أو حمّل PDF. هذه التعديلات مؤقتة ولا تُحفظ." : "");
+  }
 
   function changeDesign(key: "kids" | "formal", value: string) {
     const params = new URLSearchParams(searchParams.toString());
@@ -30,6 +44,7 @@ export function CertificateToolbar({ count, kidsDesign, formalDesign, hasKids, h
     if (!pages.length) return;
     setBusy(true);
     try {
+      document.querySelector(".cert-print-root")?.classList.remove("cert-editing");
       setStatus("جارٍ تجهيز الخطوط والصور...");
       await document.fonts.ready;
       const [{ toJpeg }, { jsPDF }] = await Promise.all([import("html-to-image"), import("jspdf")]);
@@ -52,6 +67,7 @@ export function CertificateToolbar({ count, kidsDesign, formalDesign, hasKids, h
       console.error(error);
       setStatus("تعذر إنشاء PDF في هذا المتصفح. استخدم زر الطباعة واختر «حفظ بتنسيق PDF».");
     } finally {
+      if (editing) document.querySelector(".cert-print-root")?.classList.add("cert-editing");
       setBusy(false);
     }
   }
@@ -60,6 +76,9 @@ export function CertificateToolbar({ count, kidsDesign, formalDesign, hasKids, h
     <div className="cert-toolbar no-print">
       <button className="btn btn-primary" onClick={() => window.print()} type="button" disabled={busy}><Printer size={18} />طباعة مباشرة</button>
       <button className="btn btn-dark" onClick={downloadPdf} type="button" disabled={busy}><Download size={18} />{busy ? "جارٍ التجهيز..." : "تحميل PDF"}</button>
+      <button className={`btn ${editing ? "btn-primary" : "btn-secondary"}`} onClick={toggleEditing} type="button" disabled={busy}>
+        <PenLine size={18} />{editing ? "إنهاء التعديل" : "تعديل النصوص مباشرة"}
+      </button>
       {hasKids ? (
         <label>
           تصميم 1–4:
