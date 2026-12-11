@@ -191,3 +191,70 @@ export async function bulkRosterAction(_: ActionState, formData: FormData): Prom
     return failure(error);
   }
 }
+
+/**
+ * حفظ مواد كل معلمي المدرسة دفعة واحدة. كل علامة = (صف، اسم مادة). تُنشأ المادة عند المعلم صاحب الصف إن لم تكن موجودة،
+ * وما أُلغي تحديده من المواد الظاهرة في الجدول يُلغى ربطه (ما عداها لا يُمس، ودفاتر العلامات المحفوظة لا تُحذف).
+ */
+export async function saveSchoolSubjectsAction(_: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    const user = await requireTeacher();
+    const db = getDb();
+    const cols = [...new Set(formData.getAll("col").filter((value): value is string => typeof value === "string").map((value) => value.replace(/\s+/g, " ").trim().slice(0, 80)).filter((value) => value.length >= 2))];
+    if (!cols.length) return { ok: false, message: "أضف مادة واحدة على الأقل إلى الجدول." };
+    if (cols.length > 40) return { ok: false, message: "الحد الأعلى 40 مادة في الجدول." };
+    const colSet = new Set(cols);
+
+    const [classRows, subjectRows, assignmentRows] = await Promise.all([
+      db.select({ id: classes.id, profileId: classes.teacherProfileId }).from(classes).where(eq(classes.userId, user.id)),
+      db.select({ id: subjects.id, name: subjects.name, profileId: subjects.teacherProfileId }).from(subjects).where(eq(subjects.userId, user.id)),
+      db.select({ id: teachingAssignments.id, classId: teachingAssignments.classId, subjectId: teachingAssignments.subjectId }).from(teachingAssignments).where(eq(teachingAssignments.userId, user.id)),
+    ]);
+    const classById = new Map(classRows.map((row) => [row.id, row]));
+
+    const wanted = new Map<string, { classId: string; profileId: string; name: string }>();
+    for (const value of formData.getAll("pair")) {
+      if (typeof value !== "string") continue;
+      const cut = value.indexOf("|");
+      if (cut < 1) continue;
+      const classId = value.slice(0, cut);
+      const name = value.slice(cut + 1).replace(/\s+/g, " ").trim();
+      const owner = classById.get(classId);
+      if (owner && colSet.has(name)) wanted.set(`${classId}|${name}`, { classId, profileId: owner.profileId, name });
+    }
+
+    const result = await db.transaction(async (tx) => {
+      const idByKey = new Map(subjectRows.map((row) => [`${row.profileId}|${row.name}`, row.id]));
+      const missing = [...new Map([...wanted.values()].filter((item) => !idByKey.has(`${item.profileId}|${item.name}`)).map((item) => [`${item.profileId}|${item.name}`, item])).values()];
+      if (missing.length) {
+        await tx.insert(subjects).values(missing.map((item) => ({ userId: user.id, teacherProfileId: item.profileId, name: item.name }))).onConflictDoNothing();
+        const refreshed = await tx.select({ id: subjects.id, name: subjects.name, profileId: subjects.teacherProfileId }).from(subjects).where(eq(subjects.userId, user.id));
+        refreshed.forEach((row) => idByKey.set(`${row.profileId}|${row.name}`, row.id));
+      }
+
+      const nameBySubject = new Map<string, string>();
+      idByKey.forEach((id, key) => nameBySubject.set(id, key.slice(key.indexOf("|") + 1)));
+      const desired = new Set<string>();
+      const toAdd: { userId: string; teacherProfileId: string; classId: string; subjectId: string }[] = [];
+      const existingKeys = new Set(assignmentRows.map((row) => `${row.classId}|${row.subjectId}`));
+      for (const item of wanted.values()) {
+        const subjectId = idByKey.get(`${item.profileId}|${item.name}`);
+        if (!subjectId) continue;
+        desired.add(`${item.classId}|${subjectId}`);
+        if (!existingKeys.has(`${item.classId}|${subjectId}`)) toAdd.push({ userId: user.id, teacherProfileId: item.profileId, classId: item.classId, subjectId });
+      }
+      const toRemove = assignmentRows.filter((row) => colSet.has(nameBySubject.get(row.subjectId) ?? "") && !desired.has(`${row.classId}|${row.subjectId}`)).map((row) => row.id);
+
+      for (let start = 0; start < toRemove.length; start += 500) await tx.delete(teachingAssignments).where(and(eq(teachingAssignments.userId, user.id), inArray(teachingAssignments.id, toRemove.slice(start, start + 500))));
+      for (let start = 0; start < toAdd.length; start += 500) await tx.insert(teachingAssignments).values(toAdd.slice(start, start + 500)).onConflictDoNothing();
+      return { added: toAdd.length, removed: toRemove.length };
+    });
+
+    if (!result.added && !result.removed) return { ok: true, message: "لا توجد تغييرات للحفظ." };
+    await writeAuditLog(user, "school_subjects_saved", "حفظ مواد المعلمين للمدرسة", result);
+    refresh();
+    return { ok: true, message: `تم الحفظ: أُضيف ${result.added} ربط${result.removed ? ` وأُلغي ${result.removed}` : ""}.` };
+  } catch (error) {
+    return failure(error);
+  }
+}

@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { Check } from "lucide-react";
 import Link from "next/link";
+import { SetupScopeSwitch } from "@/components/setup/setup-scope-switch";
 import { SetupClasses, SetupLink, SetupProfile, SetupReview, SetupStudents, SetupSubjects } from "@/components/setup/setup-sections";
 import { getDb } from "@/db";
 import { classes, students, subjects, teacherProfiles, teachingAssignments } from "@/db/schema";
@@ -52,6 +53,7 @@ export async function SetupWorkspace({ user, query }: { user: User; query: Setup
           <h1>بياناتي وصفوفي</h1>
           <p>جهّز دفتر العلامات في ست خطوات سريعة. كل خطوة تُحفظ دفعة واحدة، ويمكنك الرجوع إليها في أي وقت.</p>
         </div>
+        <SetupScopeSwitch active="teacher" teacherId={profile.id} />
       </header>
 
       <nav className="cert-tabbar steps-6" aria-label="خطوات إعداد الدفتر">

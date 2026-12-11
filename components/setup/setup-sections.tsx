@@ -5,6 +5,7 @@ import { DeleteClassButton } from "@/components/app/delete-class-button";
 import { DeleteSubjectButton } from "@/components/app/delete-subject-button";
 import { AssignmentMatrix } from "@/components/setup/assignment-matrix";
 import { ClassesGenerator } from "@/components/setup/classes-generator";
+import { SchoolImportCard } from "@/components/setup/school-import-card";
 import { RosterBulkPaste } from "@/components/setup/roster-bulk-paste";
 import { SubjectsQuickAdd } from "@/components/setup/subjects-quick-add";
 import type { classes, students, subjects, TeacherProfile, User } from "@/db/schema";
@@ -172,6 +173,7 @@ export function SetupStudents({ profile, classRows, studentRows, base, activeCla
   if (!classRows.length) {
     return (
       <div className="stack">
+        <SchoolImportCard />
         <section className="card"><div className="empty-state">أضف الصفوف أولًا، ثم أضف طلاب كل صف.<div style={{ marginTop: 12 }}><Link className="btn btn-secondary" href={`${base}&step=classes`}>إضافة الصفوف</Link></div></div></section>
         <StepNav step="students" base={base} />
       </div>
@@ -180,6 +182,7 @@ export function SetupStudents({ profile, classRows, studentRows, base, activeCla
 
   return (
     <div className="stack">
+      <SchoolImportCard />
       <section className="card">
         <div className="card-title"><div><h2>لصق طلاب عدة صفوف دفعة واحدة</h2><span className="cert-hint">الصق عمودين من إكسل (الاسم، الصف). يُضاف الطلاب إلى القوائم الحالية دون استبدالها.</span></div></div>
         <RosterBulkPaste teacherId={profile.id} classes={classRows.map((item) => ({ name: item.name, studentsCount: counts.get(item.id) ?? 0 }))} />
