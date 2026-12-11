@@ -1,7 +1,7 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -474,14 +474,13 @@ export async function syncRosterAction(formData: FormData) {
   if (!ownedClass) throw new Error("الصف غير متاح.");
 
   await db.update(students).set({ active: false, updatedAt: new Date() }).where(and(eq(students.classId, classId), eq(students.userId, user.id), eq(students.teacherProfileId, teacherId)));
-  for (let index = 0; index < names.length; index += 1) {
-    const name = names[index];
+  if (names.length) {
     await db
       .insert(students)
-      .values({ userId: user.id, teacherProfileId: teacherId, classId, name, position: index + 1, active: true })
+      .values(names.map((name, index) => ({ userId: user.id, teacherProfileId: teacherId, classId, name, position: index + 1, active: true })))
       .onConflictDoUpdate({
         target: [students.classId, students.name],
-        set: { position: index + 1, active: true, updatedAt: new Date() },
+        set: { position: sql`excluded.position`, active: true, updatedAt: new Date() },
       });
   }
   await writeAuditLog(user, "roster_updated", "تحديث قائمة الطلاب", { classId, studentsCount: names.length });
