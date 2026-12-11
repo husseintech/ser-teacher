@@ -454,3 +454,64 @@ button.cert-token:hover { border-color: var(--green); }
 .cert-token-help { margin: 10px 0 0; padding-inline-start: 18px; line-height: 1.8; }
 .cert-custom-reason { color: var(--green-dark); max-width: 260px; }
 @media (max-width: 1000px) { .cert-texts-grid { grid-template-columns: 1fr; } .cert-texts-side { position: static; order: -1; } }
+
+/* ===== شهادات التقدير: أقسام منفصلة (الطلاب / الإعدادات / الطباعة) ===== */
+.cert-settings [hidden], .cert-students-layout [hidden] { display: none !important; }
+
+/* قائمة جانبية فرعية */
+.nav-group { display: grid; gap: 4px; }
+.nav-sub { display: grid; gap: 2px; margin-inline-start: 18px; padding-inline-start: 12px; border-inline-start: 2px solid rgba(255,255,255,.14); }
+.nav-sub-link { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 6px 11px; border-radius: 9px; color: rgba(255,255,255,.66); font-size: .86rem; font-weight: 700; }
+.nav-sub-link:hover, .nav-sub-link.active { color: #fff; background: rgba(255,255,255,.1); }
+.nav-sub-link.active { box-shadow: inset -3px 0 0 var(--gold); }
+
+/* شريط الأقسام */
+.cert-tabbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 20px; padding: 10px; background: rgba(237,242,244,.92); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 16px; }
+.cert-tab { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid transparent; background: #fff; color: var(--ink); transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.cert-tab:hover { border-color: #9fc7b9; transform: translateY(-1px); }
+.cert-tab.active { color: #fff; background: var(--green); border-color: var(--green); box-shadow: 0 8px 20px rgba(13,123,95,.22); }
+.cert-tab-number { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #e8f5f1; color: var(--green-dark); }
+.cert-tab.active .cert-tab-number { background: rgba(255,255,255,.2); color: #fff; }
+.cert-tab-text { display: grid; gap: 1px; min-width: 0; }
+.cert-tab-text b { font-size: 1rem; }
+.cert-tab-text small { color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cert-tab.active .cert-tab-text small { color: rgba(255,255,255,.82); }
+.cert-tab-icon { margin-inline-start: auto; flex: none; opacity: .55; }
+
+/* قسم الطلاب */
+.cert-students-layout { display: grid; grid-template-columns: minmax(330px, 410px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cert-add-panel { position: sticky; top: 104px; }
+.cert-add-panel .cert-steps { grid-template-columns: 1fr; }
+.cert-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 5px; margin-bottom: 18px; background: #f1f5f6; border-radius: 12px; }
+.cert-segment { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 6px 10px; font: inherit; font-size: .9rem; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 9px; cursor: pointer; }
+.cert-segment.active { color: var(--green-dark); background: #fff; box-shadow: 0 2px 8px rgba(15,44,61,.1); }
+.cert-list-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+/* قسم الإعدادات */
+.cert-settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.cert-subnav { position: sticky; top: 104px; display: grid; gap: 6px; padding: 10px; background: #fff; border: 1px solid #e1e8eb; border-radius: 16px; box-shadow: 0 7px 26px rgba(15,44,61,.055); }
+.cert-subnav-item { min-height: 44px; padding: 8px 14px; text-align: right; font: inherit; font-weight: 700; color: var(--ink); background: transparent; border: 0; border-radius: 10px; cursor: pointer; }
+.cert-subnav-item:hover { background: #f1f5f6; }
+.cert-subnav-item.active { color: #fff; background: var(--navy); }
+.cert-settings-body { min-width: 0; display: grid; gap: 18px; }
+.cert-settings-form { gap: 18px; }
+.cert-savebar { position: sticky; bottom: 14px; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(255,255,255,.95); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(15,44,61,.14); }
+
+/* قسم الطباعة */
+.cert-print-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.9fr); gap: 18px; align-items: start; }
+.cert-print-main { width: 100%; min-height: 54px; margin-top: 16px; font-size: 1.05rem; }
+.cert-print-previews { display: grid; gap: 14px; position: sticky; top: 104px; }
+
+@media (max-width: 1100px) {
+  .cert-students-layout, .cert-print-layout { grid-template-columns: 1fr; }
+  .cert-add-panel, .cert-print-previews { position: static; }
+  .cert-settings { grid-template-columns: 1fr; }
+  .cert-subnav { position: static; grid-auto-flow: column; grid-auto-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .cert-tabbar { position: static; grid-template-columns: 1fr; padding: 8px; }
+  .cert-tab { padding: 10px 12px; }
+  .cert-tab-icon { display: none; }
+  .cert-savebar { bottom: 8px; }
+  .cert-savebar .btn { flex: 1 1 100%; }
+}

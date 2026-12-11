@@ -34,8 +34,8 @@ async function ownedProfile(formData: FormData) {
   return { user, profile };
 }
 
-function back(user: { role: string }, profileId: string, className?: string) {
-  const params = new URLSearchParams({ teacherId: profileId });
+function back(user: { role: string }, profileId: string, className?: string, tab: "students" | "settings" | "print" = "students") {
+  const params = new URLSearchParams({ teacherId: profileId, tab });
   if (className) params.set("class", className);
   return `${certificatesPath(user)}?${params.toString()}`;
 }
@@ -164,6 +164,47 @@ export async function addCertificatesFromRosterAction(formData: FormData) {
   await writeAuditLog(user, "certificates_from_roster", "إنشاء شهادات لطلاب صف", { teacherId: profile.id, count: roster.length });
   refresh();
   redirect(back(user, profile.id, schoolClass.name));
+}
+
+/** إنشاء شهادات من أسماء ملصوقة (سطر لكل طالب). يدعم سطرًا بصيغة «الاسم ⇥ الصف» عند اللصق من إكسل. */
+export async function addCertificatesFromNamesAction(formData: FormData) {
+  const { user, profile } = await ownedProfile(formData);
+  const settings = profileSettings(profile);
+  const defaultClass = text(formData, "className", 60);
+  const seen = new Set<string>();
+  const entries: { name: string; className: string }[] = [];
+  for (const rawLine of text(formData, "names", 40_000).split(/\r?\n/)) {
+    const cells = rawLine.split("\t");
+    const name = cells[0].replace(/^\s*[0-9\u0660-\u0669]+\s*[.\-)\u2013]\s*/, "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const className = (cells[1] ?? "").trim().slice(0, 60) || defaultClass;
+    if (name.length < 2 || !className) continue;
+    const key = `${className}|${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({ name, className });
+    if (entries.length >= 600) break;
+  }
+  if (!entries.length) throw new Error("اكتب اسم الصف والصق اسمًا واحدًا على الأقل (سطر لكل طالب).");
+
+  const awardType = parseAwardType(text(formData, "awardType"));
+  const gender = parseGender(text(formData, "gender"), settings.defaultGender);
+  const defaults = signatureDefaults(user, profile, settings);
+  await getDb().insert(awardCertificates).values(
+    entries.map((entry) => ({
+      userId: user.id,
+      teacherProfileId: profile.id,
+      studentName: entry.name,
+      className: entry.className,
+      teacherName: text(formData, "teacherName") || defaults.teacherName,
+      managerName: text(formData, "managerName") || defaults.principalName,
+      academicYear: profile.academicYear,
+      awardType,
+      gender,
+    })),
+  );
+  await writeAuditLog(user, "certificates_from_names", "إنشاء شهادات من أسماء ملصوقة", { teacherId: profile.id, count: entries.length });
+  refresh();
+  redirect(back(user, profile.id, entries[0].className));
 }
 
 export async function updateCertificateAction(formData: FormData) {

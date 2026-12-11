@@ -3,9 +3,10 @@
 import { Activity, Award, ClipboardList, LayoutDashboard, LogOut, Menu, MessageSquareText, ShieldAlert, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { logoutAction } from "@/app/actions";
 import { Brand } from "@/components/brand";
+import { CertificateSubNav } from "@/components/app/certificate-subnav";
 
 const navigation = [
   { href: "/admin", label: "نظرة عامة", icon: LayoutDashboard },
@@ -40,7 +41,9 @@ export function AdminNavigation({ fullName, email }: { fullName: string; email: 
         <nav className="nav-list" aria-label="قائمة الإدارة">
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
-            return <Link className={`nav-link${active ? " active" : ""}`} href={href} key={href} onClick={() => setMenuOpen(false)}><Icon size={20} />{label}</Link>;
+            const link = <Link className={`nav-link${active ? " active" : ""}`} href={href} key={href} onClick={() => setMenuOpen(false)}><Icon size={20} />{label}</Link>;
+            if (href !== "/admin/certificates") return link;
+            return <div className="nav-group" key={href}>{link}<Suspense fallback={null}><CertificateSubNav base="/admin/certificates" onNavigate={() => setMenuOpen(false)} /></Suspense></div>;
           })}
         </nav>
         <div className="sidebar-user">

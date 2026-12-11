@@ -3,9 +3,10 @@
 import { Award, BookOpenCheck, CalendarCheck2, Home, LogOut, Menu, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { logoutAction } from "@/app/actions";
 import { Brand } from "@/components/brand";
+import { CertificateSubNav } from "@/components/app/certificate-subnav";
 
 const navigation = [
   { href: "/dashboard", label: "لوحة المعلم", icon: Home },
@@ -37,7 +38,9 @@ export function AppNavigation({ fullName, email }: { fullName: string; email: st
         <nav className="nav-list" aria-label="القائمة الرئيسية">
           {navigation.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`));
-            return <Link className={`nav-link${active ? " active" : ""}`} href={href} key={href} onClick={() => setMenuOpen(false)}><Icon size={20} />{label}</Link>;
+            const link = <Link className={`nav-link${active ? " active" : ""}`} href={href} key={href} onClick={() => setMenuOpen(false)}><Icon size={20} />{label}</Link>;
+            if (href !== "/certificates") return link;
+            return <div className="nav-group" key={href}>{link}<Suspense fallback={null}><CertificateSubNav base="/certificates" onNavigate={() => setMenuOpen(false)} /></Suspense></div>;
           })}
         </nav>
         <div className="sidebar-user">
